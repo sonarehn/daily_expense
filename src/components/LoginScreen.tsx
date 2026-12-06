@@ -1,72 +1,34 @@
 import React, { useState } from 'react';
-import type { AuthMode } from '../types/khataflow';
 
 interface LoginScreenProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  onSignIn: (email: string, keep7Days: boolean) => void;
-  onCreateAccount: (name: string, email: string) => void;
-  onOAuthSignIn: () => void;
+  onOAuthSignIn: () => Promise<void>;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   theme,
   onToggleTheme,
-  onSignIn,
-  onCreateAccount,
   onOAuthSignIn,
 }) => {
-  const [mode, setMode] = useState<AuthMode>('signin');
-  const [showPassword, setShowPassword] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
-  const [loginEmail, setLoginEmail] = useState('rohan.deshmukh@khataflow.in');
-  const [loginPassword, setLoginPassword] = useState('••••••••••••');
-  const [keepSession, setKeepSession] = useState(true);
-
-  const [signupName, setSignupName] = useState('');
-  const [signupEmail, setSignupEmail] = useState('');
-  const [signupPassword, setSignupPassword] = useState('');
-
-  const [resetEmail, setResetEmail] = useState('rohan.deshmukh@khataflow.in');
-  const [resetPassword, setResetPassword] = useState('');
-
-  const switchMode = (nextMode: AuthMode) => {
-    setMode(nextMode);
-    setStatusMessage(null);
-  };
-
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatusMessage('Authenticated via JWT session. Opening Overview…');
+  const handleOAuthClick = async () => {
+    setErrorMessage(null);
+    setStatusMessage('Opening Google Sign-In…');
     setIsPending(true);
-    window.setTimeout(() => {
-      onSignIn(loginEmail, keepSession);
-    }, 450);
-  };
-
-  const handleSignupSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatusMessage('Account created via JWT. Opening Overview…');
-    setIsPending(true);
-    window.setTimeout(() => {
-      onCreateAccount(signupName, signupEmail);
-    }, 450);
-  };
-
-  const handleResetSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatusMessage('Password updated & old JWTs revoked.');
-    setResetPassword('');
-  };
-
-  const handleOAuthClick = () => {
-    setStatusMessage('Starting Google OAuth2 sign-in…');
-    setIsPending(true);
-    window.setTimeout(() => {
-      onOAuthSignIn();
-    }, 450);
+    try {
+      await onOAuthSignIn();
+      setStatusMessage('Authenticated. Opening Overview…');
+    } catch (err) {
+      setStatusMessage(null);
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to complete Google sign-in.'
+      );
+      setIsPending(false);
+    }
   };
 
   return (
@@ -170,240 +132,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             aria-label="Authentication form"
             className="rounded-[8px] bg-surface-container-lowest border border-outline-variant p-6 flex flex-col gap-4"
           >
-            {/* Auth Mode Tabs */}
-            <div
-              role="tablist"
-              aria-label="Authentication mode"
-              className="grid grid-cols-3 border-b border-outline-variant"
-            >
-              {(
-                [
-                  { id: 'signin', label: 'Sign in' },
-                  { id: 'signup', label: 'Create' },
-                  { id: 'reset', label: 'Reset' },
-                ] as const
-              ).map((tab) => {
-                const active = mode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    role="tab"
-                    type="button"
-                    aria-selected={active}
-                    onClick={() => switchMode(tab.id)}
-                    className={`min-h-[40px] pb-2 border-b-2 font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'border-primary text-primary'
-                        : 'border-transparent text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <p className="text-[13px] leading-[20px] text-on-surface-variant text-center">
+              Sign in with your Google account to access your personal KhataFlow ledger.
+            </p>
 
-            {/* OAuth2 Provider */}
+            {/* Primary OAuth2 Provider */}
             <button
               type="button"
               disabled={isPending}
               onClick={handleOAuthClick}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-surface-container-lowest text-on-surface border border-outline-variant px-4 py-2 transition-colors hover:bg-surface-container-low disabled:opacity-60 whitespace-nowrap"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-primary text-on-primary px-4 py-2.5 transition-colors hover:bg-primary-container disabled:opacity-60 whitespace-nowrap"
             >
-              <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 verified_user
               </span>
               <span className="font-label text-[14px] leading-[20px] font-semibold">
-                Continue with Google (OAuth2)
+                {isPending ? 'Signing in…' : 'Continue with Google'}
               </span>
             </button>
-
-            {/* Divider */}
-            <div className="flex items-center gap-2">
-              <div className="h-px flex-1 bg-outline-variant" />
-              <span className="font-body text-[12px] leading-[16px] text-on-surface-variant">
-                or email &amp; JWT
-              </span>
-              <div className="h-px flex-1 bg-outline-variant" />
-            </div>
-
-            {/* Panel: Sign in */}
-            {mode === 'signin' && (
-              <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    Email address
-                  </span>
-                  <input
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant px-4 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    Password
-                  </span>
-                  <div className="relative flex items-center">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete="current-password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant pl-4 pr-11 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-1.5 inline-flex items-center justify-center w-9 h-9 rounded-[6px] text-on-surface-variant hover:text-on-surface"
-                    >
-                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                        {showPassword ? 'visibility_off' : 'visibility'}
-                      </span>
-                    </button>
-                  </div>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={keepSession}
-                    onChange={(e) => setKeepSession(e.target.checked)}
-                    className="w-4 h-4 rounded-[4px] border-outline-variant accent-primary text-primary focus:ring-primary"
-                  />
-                  <span className="font-body text-[12px] leading-[16px] text-on-surface-variant">
-                    Keep JWT session active (7 days)
-                  </span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-primary text-on-primary px-4 py-2 transition-colors hover:bg-primary-container disabled:opacity-60 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    lock
-                  </span>
-                  <span className="font-label text-[14px] leading-[20px] font-semibold">
-                    Sign in
-                  </span>
-                </button>
-              </form>
-            )}
-
-            {/* Panel: Create account */}
-            {mode === 'signup' && (
-              <form onSubmit={handleSignupSubmit} className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    Full name
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    value={signupName}
-                    onChange={(e) => setSignupName(e.target.value)}
-                    placeholder="e.g. Rohan Deshmukh"
-                    className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant px-4 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    Email address
-                  </span>
-                  <input
-                    type="email"
-                    required
-                    value={signupEmail}
-                    onChange={(e) => setSignupEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant px-4 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    Password
-                  </span>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant px-4 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                  />
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-primary text-on-primary px-4 py-2 transition-colors hover:bg-primary-container disabled:opacity-60 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    person_add
-                  </span>
-                  <span className="font-label text-[14px] leading-[20px] font-semibold">
-                    Create account
-                  </span>
-                </button>
-              </form>
-            )}
-
-            {/* Panel: Reset */}
-            {mode === 'reset' && (
-              <form onSubmit={handleResetSubmit} className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    Registered email
-                  </span>
-                  <input
-                    type="email"
-                    required
-                    value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
-                    className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant px-4 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-[12px] leading-[16px] tracking-[0.2px] font-semibold text-on-surface">
-                    New password
-                  </span>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={resetPassword}
-                    onChange={(e) => setResetPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    className="w-full min-h-[42px] rounded-[6px] bg-surface-container-lowest border border-outline-variant px-4 py-2 text-[14px] leading-[20px] text-on-surface placeholder:text-outline focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                  />
-                </label>
-
-                <button
-                  type="submit"
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-primary text-on-primary px-4 py-2 transition-colors hover:bg-primary-container whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    lock_reset
-                  </span>
-                  <span className="font-label text-[14px] leading-[20px] font-semibold">
-                    Reset password
-                  </span>
-                </button>
-              </form>
-            )}
 
             {statusMessage && (
               <p
@@ -414,15 +160,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </p>
             )}
 
+            {errorMessage && (
+              <p
+                role="alert"
+                className="rounded-[6px] bg-error-container text-on-error-container px-3 py-2 font-body text-[12px] leading-[16px]"
+              >
+                {errorMessage}
+              </p>
+            )}
+
             <footer className="pt-3 border-t border-outline-variant flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-on-surface-variant">
                 <span className="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">
                   shield_lock
                 </span>
-                <span className="font-body text-[12px] leading-[16px]">JWT &amp; OAuth2</span>
+                <span className="font-body text-[12px] leading-[16px]">OAuth2 &amp; Bearer Token</span>
               </div>
               <span className="font-body text-[12px] leading-[16px] text-on-surface-variant">
-                Spring Boot + MySQL
+                KhataFlow Ledger
               </span>
             </footer>
           </section>

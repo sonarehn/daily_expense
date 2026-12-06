@@ -31,13 +31,31 @@ export default function App() {
     }, 3000);
   };
 
+  const runAction = async (fn: () => Promise<void>, successMsg?: string) => {
+    try {
+      await fn();
+      if (successMsg) notify(successMsg);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to save changes.');
+    }
+  };
+
+  if (!store.authReady) {
+    return (
+      <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-6">
+        <div className="w-full max-w-sm rounded-[8px] bg-surface-container-lowest border border-outline-variant p-6 flex flex-col gap-3">
+          <div className="h-5 w-32 rounded bg-surface-container-high animate-pulse" />
+          <div className="h-4 w-56 rounded bg-surface-container-low animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
   if (!store.user) {
     return (
       <LoginScreen
         theme={store.theme}
         onToggleTheme={store.toggleTheme}
-        onSignIn={store.signInWithEmail}
-        onCreateAccount={store.createAccount}
         onOAuthSignIn={store.signInWithOAuth2}
       />
     );
@@ -115,7 +133,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={store.signOut}
+              onClick={() => void store.signOut()}
               className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-[6px] border border-outline-variant text-[12px] font-semibold text-on-surface hover:bg-surface-container-low transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -159,7 +177,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={store.signOut}
+              onClick={() => void store.signOut()}
               aria-label="Sign out"
               className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-[6px] text-on-surface-variant hover:text-on-surface"
             >
@@ -182,91 +200,148 @@ export default function App() {
 
         {/* Viewport Content */}
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
-          {activeTab === 'overview' && (
-            <OverviewView
-              transactions={store.transactions}
-              sips={store.sips}
-              loans={store.loans}
-              renewals={store.renewals}
-              onNavigate={handleNavigate}
-              onOpenQuickLog={() => setQuickLogOpen(true)}
-              onPayLoanEmi={(id) => {
-                store.payLoanEmi(id, 0);
-                notify('EMI recorded and logged to Daily Spend.');
-              }}
-              onMarkRenewed={(id) => {
-                store.markRenewed(id);
-                notify('Renewal updated and logged to Daily Spend.');
-              }}
-              onRecordSip={(id) => {
-                store.recordSipInstallment(id);
-                notify('SIP installment recorded in folio and Daily Spend.');
-              }}
-            />
+          {store.ledgerError && (
+            <div
+              role="alert"
+              className="mb-6 rounded-[8px] bg-error-container text-on-error-container border border-outline-variant p-4 flex items-center justify-between gap-4"
+            >
+              <span className="text-[13px] font-medium">{store.ledgerError}</span>
+              <button
+                type="button"
+                onClick={() => void store.reloadLedger()}
+                className="min-h-[36px] px-3 py-1.5 rounded-[6px] bg-surface-container-lowest text-on-surface text-[12px] font-semibold whitespace-nowrap shrink-0"
+              >
+                Retry
+              </button>
+            </div>
           )}
 
-          {activeTab === 'spend' && (
-            <SpendView
-              transactions={store.transactions}
-              initialCategory={spendCategoryFilter}
-              onDeleteTransaction={(id) => {
-                store.deleteTransaction(id);
-                notify('Ledger entry deleted.');
-              }}
-              onOpenQuickLog={() => setQuickLogOpen(true)}
-            />
-          )}
+          {store.loadingLedger ? (
+            <div className="flex flex-col gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-28 rounded-[8px] bg-surface-container-lowest border border-outline-variant p-4 flex flex-col justify-between"
+                  >
+                    <div className="h-3 w-24 rounded bg-surface-container-high animate-pulse" />
+                    <div className="h-6 w-32 rounded bg-surface-container-low animate-pulse" />
+                    <div className="h-3 w-40 rounded bg-surface-container-low animate-pulse" />
+                  </div>
+                ))}
+              </div>
+              <div className="h-64 rounded-[8px] bg-surface-container-lowest border border-outline-variant p-6 animate-pulse" />
+            </div>
+          ) : (
+            <>
+              {activeTab === 'overview' && (
+                <OverviewView
+                  transactions={store.transactions}
+                  sips={store.sips}
+                  loans={store.loans}
+                  renewals={store.renewals}
+                  onNavigate={handleNavigate}
+                  onOpenQuickLog={() => setQuickLogOpen(true)}
+                  onPayLoanEmi={(id) =>
+                    void runAction(
+                      () => store.payLoanEmi(id, 0),
+                      'EMI recorded and logged to Daily Spend.'
+                    )
+                  }
+                  onMarkRenewed={(id) =>
+                    void runAction(
+                      () => store.markRenewed(id),
+                      'Renewal updated and logged to Daily Spend.'
+                    )
+                  }
+                  onRecordSip={(id) =>
+                    void runAction(
+                      () => store.recordSipInstallment(id),
+                      'SIP installment recorded in folio and Daily Spend.'
+                    )
+                  }
+                />
+              )}
 
-          {activeTab === 'sips' && (
-            <SipsView
-              sips={store.sips}
-              onAddSip={(sip) => {
-                store.addSip(sip);
-                notify('New SIP mandate added.');
-              }}
-              onToggleStatus={store.toggleSipStatus}
-              onRecordInstallment={(id) => {
-                store.recordSipInstallment(id);
-                notify('SIP installment recorded in folio and Daily Spend.');
-              }}
-            />
-          )}
+              {activeTab === 'spend' && (
+                <SpendView
+                  transactions={store.transactions}
+                  initialCategory={spendCategoryFilter}
+                  onDeleteTransaction={(id) =>
+                    void runAction(
+                      () => store.deleteTransaction(id),
+                      'Ledger entry deleted.'
+                    )
+                  }
+                  onOpenQuickLog={() => setQuickLogOpen(true)}
+                />
+              )}
 
-          {activeTab === 'loans' && (
-            <LoansView
-              loans={store.loans}
-              onAddLoan={(loan) => {
-                store.addLoan(loan);
-                notify('Loan account added to ledger.');
-              }}
-              onPayEmi={(id, extra) => {
-                store.payLoanEmi(id, extra);
-                notify(
-                  extra && extra > 0
-                    ? 'EMI + prepayment recorded and logged to Daily Spend.'
-                    : 'Monthly EMI recorded and logged to Daily Spend.'
-                );
-              }}
-            />
-          )}
+              {activeTab === 'sips' && (
+                <SipsView
+                  sips={store.sips}
+                  onAddSip={(sip) =>
+                    void runAction(() => store.addSip(sip), 'New SIP mandate added.')
+                  }
+                  onToggleStatus={(id) =>
+                    void runAction(() => store.toggleSipStatus(id))
+                  }
+                  onRecordInstallment={(id) =>
+                    void runAction(
+                      () => store.recordSipInstallment(id),
+                      'SIP installment recorded in folio and Daily Spend.'
+                    )
+                  }
+                />
+              )}
 
-          {activeTab === 'renewals' && (
-            <RenewalsView
-              renewals={store.renewals}
-              onAddRenewal={(item) => {
-                store.addRenewal(item);
-                notify('Renewal schedule added.');
-              }}
-              onMarkRenewed={(id) => {
-                store.markRenewed(id);
-                notify('Renewal date advanced and expense logged.');
-              }}
-              onToggleStatus={store.toggleRenewalStatus}
-              onDeleteRenewal={(id) => {
-                store.deleteRenewal(id);
-                notify('Renewal removed.');
-              }}
-            />
+              {activeTab === 'loans' && (
+                <LoansView
+                  loans={store.loans}
+                  onAddLoan={(loan) =>
+                    void runAction(
+                      () => store.addLoan(loan),
+                      'Loan account added to ledger.'
+                    )
+                  }
+                  onPayEmi={(id, extra) =>
+                    void runAction(
+                      () => store.payLoanEmi(id, extra),
+                      extra && extra > 0
+                        ? 'EMI + prepayment recorded and logged to Daily Spend.'
+                        : 'Monthly EMI recorded and logged to Daily Spend.'
+                    )
+                  }
+                />
+              )}
+
+              {activeTab === 'renewals' && (
+                <RenewalsView
+                  renewals={store.renewals}
+                  onAddRenewal={(item) =>
+                    void runAction(
+                      () => store.addRenewal(item),
+                      'Renewal schedule added.'
+                    )
+                  }
+                  onMarkRenewed={(id) =>
+                    void runAction(
+                      () => store.markRenewed(id),
+                      'Renewal date advanced and expense logged.'
+                    )
+                  }
+                  onToggleStatus={(id) =>
+                    void runAction(() => store.toggleRenewalStatus(id))
+                  }
+                  onDeleteRenewal={(id) =>
+                    void runAction(
+                      () => store.deleteRenewal(id),
+                      'Renewal removed.'
+                    )
+                  }
+                />
+              )}
+            </>
           )}
         </main>
       </div>
@@ -303,10 +378,12 @@ export default function App() {
       <QuickLogModal
         open={quickLogOpen}
         onClose={() => setQuickLogOpen(false)}
-        onSubmit={(tx) => {
-          store.addTransaction(tx);
-          notify('Transaction saved to Daily Spend.');
-        }}
+        onSubmit={(tx) =>
+          void runAction(
+            () => store.addTransaction(tx),
+            'Transaction saved to Daily Spend.'
+          )
+        }
       />
 
       {/* Action Toast */}
